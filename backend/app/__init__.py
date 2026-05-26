@@ -1,0 +1,1 @@
+"""Maverick GenAI backend package."""

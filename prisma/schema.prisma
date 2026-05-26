@@ -1,0 +1,203 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum Role {
+  ADMIN
+  COORDINATOR
+  APPROVER
+  READ_ONLY
+}
+
+enum DriveStatus {
+  DRAFT
+  OPEN
+  CLOSED
+  ARCHIVED
+}
+
+enum RegistrationStatus {
+  SUBMITTED
+  PENDING_APPROVAL
+  ELIGIBLE
+  REJECTED
+  PASSED
+  FAILED
+  VOUCHER_ISSUED
+  VOUCHER_REDEEMED
+}
+
+enum EligibilityDecision {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum AssessmentOutcome {
+  PASSED
+  FAILED
+  NOT_ATTEMPTED
+}
+
+enum VoucherStatus {
+  AVAILABLE
+  ISSUED
+  DELIVERED
+  REDEEMED
+  REVOKED
+  EXPIRED
+}
+
+enum NotificationChannel {
+  EMAIL
+  SYSTEM
+}
+
+enum NotificationStatus {
+  QUEUED
+  SENT
+  FAILED
+  OPENED
+}
+
+model Drive {
+  id               String         @id @default(cuid())
+  name             String
+  sponsor          String
+  owner            String
+  budget           Float
+  startDate        DateTime
+  endDate          DateTime
+  targetCount      Int
+  status           DriveStatus    @default(DRAFT)
+  policyUrl        String?
+  description      String?
+  approvalLevels   Int            @default(1)
+  passThreshold    Int            @default(70)
+  repositoryPath   String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  registrations    Registration[]
+  vouchers         Voucher[]
+
+  @@index([status, startDate])
+}
+
+model Registration {
+  id                 String             @id @default(cuid())
+  driveId            String
+  empId              String
+  name               String
+  email              String
+  bu                 String
+  location           String
+  managerEmail       String
+  examTrack          String
+  preferredSlot      String
+  priorAttempts      Int                @default(0)
+  tenureDays         Int                @default(0)
+  trainingCompleted  Boolean            @default(false)
+  managerApproved    Boolean            @default(false)
+  budgetApproved     Boolean            @default(true)
+  status             RegistrationStatus @default(SUBMITTED)
+  submittedAt        DateTime           @default(now())
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  drive              Drive              @relation(fields: [driveId], references: [id], onDelete: Cascade)
+  eligibility        Eligibility?
+  assessmentResult   AssessmentResult?
+  voucher            Voucher?
+  notifications      NotificationLog[]
+
+  @@index([driveId, email])
+  @@index([empId, email])
+}
+
+model Eligibility {
+  id             String              @id @default(cuid())
+  registrationId String              @unique
+  decision       EligibilityDecision
+  criteria       Json
+  reason         String?
+  approver       String?
+  decidedAt      DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  registration   Registration        @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+}
+
+model AssessmentResult {
+  id             String            @id @default(cuid())
+  registrationId String            @unique
+  score          Int
+  assessmentDate DateTime
+  outcome        AssessmentOutcome
+  evidenceUrl    String?
+  importedBy     String
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  registration   Registration      @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+}
+
+model Voucher {
+  id                   String         @id @default(cuid())
+  driveId              String
+  vendor               String
+  faceValue            Float
+  codeCiphertext       String
+  maskedCode           String
+  expiryDate           DateTime
+  status               VoucherStatus  @default(AVAILABLE)
+  assignedRegistrationId String?      @unique
+  assignedToEmail      String?
+  deliveryToken        String?        @unique
+  deliveredAt          DateTime?
+  remindedAt           DateTime?
+  redeemedAt           DateTime?
+  revokedAt            DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+  drive                Drive          @relation(fields: [driveId], references: [id], onDelete: Cascade)
+  assignedRegistration Registration?  @relation(fields: [assignedRegistrationId], references: [id])
+  notifications        NotificationLog[]
+
+  @@index([driveId, status])
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  entity       String
+  entityId     String
+  action       String
+  actorRole    Role
+  actorDisplay String
+  timestamp    DateTime @default(now())
+  before       Json?
+  after        Json?
+  metadata     Json?
+
+  @@index([entity, entityId, timestamp])
+}
+
+model NotificationLog {
+  id             String             @id @default(cuid())
+  registrationId String?
+  voucherId      String?
+  channel        NotificationChannel @default(EMAIL)
+  templateKey    String
+  recipient      String
+  status         NotificationStatus  @default(SENT)
+  subject        String
+  preview        String
+  sentAt         DateTime            @default(now())
+  openedAt       DateTime?
+  metadata       Json?
+  registration   Registration?       @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  voucher        Voucher?            @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+
+  @@index([recipient, templateKey, sentAt])
+}
